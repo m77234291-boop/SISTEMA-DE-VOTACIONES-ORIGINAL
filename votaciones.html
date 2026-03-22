@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Instituto JRCF - Urna Tarde</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{
+    margin:0;
+    font-family:Segoe UI;
+    background-image: url("loogoo.png");
+    background-repeat:cover;
+    background-position:center;
+    background-size:1210px 620px;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    min-height:100vh;
+}
+
+#login{
+    background:rgb(178,202,173);
+    width:500px;
+    height:250px;
+    padding:5px;
+    border-radius:10px;
+    box-shadow:0 10px 25px rgba(0,0,0,0.4);
+    text-align:center;
+}
+
+#votacion{
+    background:rgb(178,202,173);
+    width:1050px;
+    height:600px;
+    padding:5px;
+    border-radius:10px;
+    box-shadow:0 10px 25px rgba(0,0,0,0.4);
+    text-align:center;
+}
+
+input{
+    width:100%;
+    padding:10px;
+    margin:10px 0;
+    border-radius:10px;
+    border:1px solid #ccc;
+    box-sizing:border-box;
+}
+
+button{
+    width:100%;
+    padding:8px;
+    border:none;
+    border-radius:10px;
+    margin-top:5px;
+    background:#1d2671;
+    color:white;
+    cursor:pointer;
+}
+
+button:hover{background:#0f1550;}
+.hidden{display:none;}
+#mensaje{color:red;font-weight:bold;}
+
+#listaCandidatos{
+    display:grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap:15px;
+    width:100%;
+}
+
+.candidato{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    border:1px solid #ccc;
+    border-radius:15px;
+    padding:10px;
+    background:#f9f9f9;
+    cursor:pointer;
+    transition:0.3s;
+}
+
+.candidato:hover{
+    transform:scale(1.05);
+    background:#e6f0e6;
+}
+
+.candidato img{
+    width:100%;
+    height:150px;
+    border-radius:10px;
+    object-fit:cover;
+    margin-bottom:8px;
+}
+
+.ganador{
+    font-size:40px;
+    font-weight:bold;
+    color:rgb(182,242,1);
+}
+
+.modalConfirmar{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.6);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    z-index:99999;
+}
+
+.modalConfirmar.active{
+    display:flex;
+}
+
+.modalContenido{
+    background:white;
+    padding:25px;
+    border-radius:20px;
+    text-align:center;
+    width:300px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card" id="login">
+<h2>Instituto José Ramón Calix Figueroa</h2>
+<p>Bienvenidos votantes 2026 - 2027</p>
+<input type="text" id="codigo" placeholder="Ingrese código" autocomplete="off">
+<button onclick="verificar()">Ingresar</button>
+<p id="mensaje"></p>
+</div>
+
+<div class="card hidden" id="votacion">
+<h3 id="bienvenida"></h3>
+<div id="listaCandidatos"></div>
+</div>
+
+<div id="modalConfirmar" class="modalConfirmar">
+<div class="modalContenido">
+<p id="textoConfirmar"></p>
+<button onclick="respuestaConfirmar(true)">Sí</button>
+<button onclick="respuestaConfirmar(false)">No</button>
+</div>
+</div>
+
+<div id="modalExito" class="modalConfirmar">
+<div class="modalContenido">
+<p>✅ Voto registrado correctamente</p>
+<button onclick="nextStudent()">Aceptar</button>
+</div>
+</div>
+
+<div id="nextStudent" class="modalConfirmar">
+<div class="modalContenido">
+<p>Ingrese la contraseña para permitir al siguiente estudiante votar</p>
+<input type="password" id="claveNext" placeholder="Contraseña" onkeypress="if(event.key==='Enter') verificarNext()">
+<button onclick="verificarNext()">Ingresar</button>
+<p id="errorNext" style="color:red;"></p>
+</div>
+</div>
+
+<div class="card hidden" id="resultados">
+<h3>📊 Resultados Finales</h3>
+<div style="max-width:700px;margin:0 auto;background:white;padding:20px;border-radius:15px;">
+<canvas id="grafico"></canvas>
+</div>
+<div id="listaResultados" style="background:white;margin-top:20px;padding:20px;border-radius:15px;text-align:left;font-size:18px;"></div>
+<p id="ganador" class="ganador"></p>
+<button onclick="location.reload()">Reiniciar</button>
+</div>
+
+<script>
+/* ------------------- CONFIGURACIÓN JSONBIN ------------------- */
+const BIN_VOTOS_URL = "https://api.jsonbin.io/v3/b/69bff174aa77b81da90a2825";
+const BIN_VOTANTES_URL = "https://api.jsonbin.io/v3/b/69bff174aa77b81da90a2825";
+const API_KEY = "69bff174aa77b81da90a2825";
+
+/* ------------------- CANDIDATOS ------------------- */
+const candidatos = [
+{nombre:"Alejandro Ruiz", img:"https://i.pravatar.cc/100?img=1"},
+{nombre:"Valeria Torres", img:"https://i.pravatar.cc/100?img=2"},
+{nombre:"Diego Mendoza", img:"https://i.pravatar.cc/100?img=3"},
+{nombre:"Camila Rojas", img:"https://i.pravatar.cc/100?img=4"},
+{nombre:"Sebastián López", img:"https://i.pravatar.cc/100?img=5"},
+{nombre:"Daniela Castro", img:"https://i.pravatar.cc/100?img=6"},
+{nombre:"Luis Herrera", img:"https://i.pravatar.cc/100?img=7"},
+{nombre:"Fernanda Silva", img:"https://i.pravatar.cc/100?img=8"},
+{nombre:"Gabriel Paredes", img:"https://i.pravatar.cc/100?img=9"},
+{nombre:"Andrea Navarro", img:"https://i.pravatar.cc/100?img=10"}
+];
+
+/* ------------------- FUNCIONES JSONBIN ------------------- */
+async function leerVotos() {
+  const r = await fetch(BIN_VOTOS_URL, { headers:{ "X-Master-Key": API_KEY } });
+  const data = await r.json();
+  return data.record;
+}
+
+async function guardarVotos(votos) {
+  await fetch(BIN_VOTOS_URL, {
+    method:"PUT",
+    headers:{ "Content-Type":"application/json", "X-Master-Key": API_KEY },
+    body: JSON.stringify(votos)
+  });
+}
+
+async function leerVotantes() {
+  const r = await fetch(BIN_VOTANTES_URL, { headers:{ "X-Master-Key": API_KEY } });
+  const data = await r.json();
+  return data.record;
+}
+
+async function guardarVotantes(votantes) {
+  await fetch(BIN_VOTANTES_URL, {
+    method:"PUT",
+    headers:{ "Content-Type":"application/json", "X-Master-Key": API_KEY },
+    body: JSON.stringify(votantes)
+  });
+}
+
+/* ------------------- ESTUDIANTES ------------------- */
+let codigoActual = "";
+let codigoPendiente = "";
+
+/* ------------------- FLUJO ------------------- */
+async function verificar() {
+  let cod = document.getElementById("codigo").value.toUpperCase().trim();
+  if(cod==="ADMIN123"){ mostrarResultadosFinales(); return; }
+  
+  let votantes = await leerVotantes();
+  if(votantes[cod]){
+    document.getElementById("mensaje").innerText="❌ Este código ya votó";
+    document.getElementById("codigo").value="";
+    document.getElementById("codigo").focus();
+  } else if(votantes[cod]===undefined){
+    document.getElementById("mensaje").innerText="Código inválido";
+    document.getElementById("codigo").value="";
+    document.getElementById("codigo").focus();
+  } else {
+    codigoPendiente = cod;
+    document.getElementById("textoConfirmar").innerText="Tu código es: "+cod+"\n\n¿Eres tú?";
+    document.getElementById("modalConfirmar").classList.add("active");
+  }
+}
+
+function respuestaConfirmar(opcion){
+  document.getElementById("modalConfirmar").classList.remove("active");
+  if(opcion){
+    codigoActual = codigoPendiente;
+    document.getElementById("bienvenida").innerText="Bienvenido, ejerza su voto "+codigoActual;
+    mostrarCandidatos();
+    document.getElementById("login").classList.add("hidden");
+    document.getElementById("votacion").classList.remove("hidden");
+  } else {
+    document.getElementById("codigo").value="";
+    document.getElementById("codigo").focus();
+  }
+}
+
+function mostrarCandidatos(){
+  let cont = document.getElementById("listaCandidatos");
+  cont.innerHTML = "";
+  candidatos.forEach(c=>{
+    let div = document.createElement("div");
+    div.className="candidato";
+    div.innerHTML=`<img src="${c.img}"><span>${c.nombre}</span>`;
+    div.onclick = () => votar(c.nombre);
+    cont.appendChild(div);
+  });
+}
+
+async function votar(nombre){
+  let votos = await leerVotos();
+  let votantes = await leerVotantes();
+  votos[nombre] = (votos[nombre]||0) + 1;
+  votantes[codigoActual] = true;
+  await guardarVotos(votos);
+  await guardarVotantes(votantes);
+  document.getElementById("modalExito").classList.add("active");
+}
+
+function nextStudent(){
+  document.getElementById("modalExito").classList.remove("active");
+  document.getElementById("votacion").classList.add("hidden");
+  document.getElementById("nextStudent").classList.add("active");
+}
+
+function verificarNext(){
+  let clave=document.getElementById("claveNext").value.toUpperCase().trim();
+  if(clave==="ADMIN123"){
+    document.getElementById("nextStudent").classList.remove("active");
+    document.getElementById("login").classList.remove("hidden");
+    document.getElementById("codigo").value="";
+    document.getElementById("claveNext").value="";
+    document.getElementById("errorNext").innerText="";
+  }else{
+    document.getElementById("errorNext").innerText="❌ Contraseña incorrecta";
+  }
+}
+
+async function mostrarResultadosFinales(){
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("votacion").classList.add("hidden");
+  document.getElementById("resultados").classList.remove("hidden");
+
+  let votos = await leerVotos();
+  let datos = Object.entries(votos).sort((a,b)=>b[1]-a[1]);
+  let nombres = datos.map(d=>d[0]);
+  let votosArr = datos.map(d=>d[1]);
+  let ganador = nombres[0];
+  document.getElementById("ganador").innerText="🏆 Ganador: "+ganador;
+
+  new Chart(document.getElementById("grafico"),{
+    type:"pie",
+    data:{ labels:nombres, datasets:[{data:votosArr}] },
+    options:{ plugins:{ legend:{position:"top"} } }
+  });
+
+  let lista = document.getElementById("listaResultados");
+  lista.innerHTML="<h3>Conteo de votos:</h3>";
+  datos.forEach(d=> lista.innerHTML += `<p><strong>${d[0]}</strong> - ${d[1]} votos</p>`);
+}
+</script>
+
+</body>
+</html>
